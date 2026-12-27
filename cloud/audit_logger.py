@@ -49,24 +49,48 @@ def send_alert(probe_c, ambient_c, humidity, status, ts):
         url, data=payload, headers={"Content-Type": "application/json"}, method="POST"
     )
     try:
-        with urllib.request.urlopen(req, timeout=5):
+      with urllib.request.urlopen(req, timeout=5):
             print("  [ALERT SENT] Telegram notification delivered.")
     except urllib.error.URLError as exc:
         print(f"  [ALERT FAILED] Could not send Telegram alert: {exc}")
 
 
+
+# Starting state for smooth simulation drift
+_sim_probe_c = 5.0
+_sim_ambient_c = 6.2
+_sim_humidity = 64.0
 def read_simulated_packet():
-    """Simulates a JSON line matching the format from src/main.cpp."""
-    probe_c = round(random.uniform(1.5, 9.5), 2)
-    ambient_c = round(probe_c + random.uniform(0.5, 2.0), 2)
-    humidity = round(random.uniform(55.0, 75.0), 1)
+    """Simulates a JSON line with smooth temperature/humidity drift."""
+    global _sim_probe_c, _sim_ambient_c, _sim_humidity
+
+    # Small step per reading so values drift realistically
+    _sim_probe_c += random.uniform(-0.35, 0.35)
+    _sim_probe_c = max(0.5, min(10.5, _sim_probe_c))
+
+    # Occasional mild excursion nudge when hovering near the middle
+    if random.random() < 0.08:
+        _sim_probe_c += random.choice([-0.8, 0.8])
+        _sim_probe_c = max(0.5, min(10.5, _sim_probe_c))
+
+    # Ambient tracks slightly above probe with small independent jitter
+    _sim_ambient_c = _sim_probe_c + random.uniform(0.9, 1.5)
+
+    # Humidity drifts gradually within 50%–80%
+    _sim_humidity += random.uniform(-1.0, 1.0)
+    _sim_humidity = max(50.0, min(80.0, _sim_humidity))
+
+    probe_c = round(_sim_probe_c, 2)
+    ambient_c = round(_sim_ambient_c, 2)
+    humidity = round(_sim_humidity, 1)
     status = "ALERT" if (probe_c < MIN_SAFE_C or probe_c > MAX_SAFE_C) else "OK"
+
     return json.dumps({
         "ambient_c": ambient_c,
         "humidity": humidity,
         "probe_c": probe_c,
         "status": status,
-    })
+    })    
 
 
 def ensure_csv_header():
